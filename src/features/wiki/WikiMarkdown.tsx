@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
+import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
@@ -20,6 +21,7 @@ import type { LightboxImage } from './WikiLightbox';
 interface WikiMarkdownProps {
   rawMarkdown: string;
   pageSlug: string;
+  pageTitle?: string;
   manifest: WikiManifest;
   getAssetUrl: (storagePath: string) => string;
   checkedItems: Record<number, boolean>;
@@ -213,6 +215,7 @@ function InternalWikiLink({
 
 export function WikiMarkdown({
   rawMarkdown,
+  pageTitle,
   manifest,
   getAssetUrl,
   checkedItems,
@@ -224,14 +227,14 @@ export function WikiMarkdown({
   const pageMap = useMemo(() => new Map(manifest.pages.map(p => [p.slug, p])), [manifest.pages]);
 
   const processed = useMemo(
-    () => preprocessObsidianMarkdown(rawMarkdown, manifest, getAssetUrl),
-    [rawMarkdown, manifest, getAssetUrl],
+    () => preprocessObsidianMarkdown(rawMarkdown, manifest, getAssetUrl, pageTitle),
+    [rawMarkdown, manifest, getAssetUrl, pageTitle],
   );
 
   // Collect all rendered images in document order for lightbox Prev/Next navigation
   const articleImages = useMemo<LightboxImage[]>(() => {
     const imgs: LightboxImage[] = [];
-    for (const m of processed.matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g)) {
+    for (const m of processed.matchAll(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
       imgs.push({ alt: m[1], src: m[2].split('#w=')[0] });
     }
     return imgs;
@@ -271,8 +274,9 @@ export function WikiMarkdown({
   return (
     <div className="wiki-prose text-sm sm:text-[15px] leading-relaxed text-slate-700 space-y-3">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkBreaks]}
         rehypePlugins={[rehypeRaw, [rehypeSanitize, SANITIZE_SCHEMA]]}
+        urlTransform={url => (url.startsWith('wiki://') ? url : defaultUrlTransform(url))}
         components={{
           h1: ({ children }) => renderHeading(1, children),
           h2: ({ children }) => renderHeading(2, children),
@@ -347,10 +351,10 @@ export function WikiMarkdown({
               </code>
             );
           },
-          img: ({ src = '', alt = '' }) => {
+          img: ({ src = '', alt = '', title }) => {
             const [cleanSrc, hashPart] = src.split('#w=');
             const widthPx = hashPart && /^\d+$/.test(hashPart) ? Number(hashPart) : undefined;
-            return (
+            const imgEl = (
               <img
                 src={cleanSrc}
                 alt={alt}
@@ -364,9 +368,18 @@ export function WikiMarkdown({
                     foundIdx >= 0 ? foundIdx : 0,
                   );
                 }}
-                className="my-3 rounded-xl border border-slate-200 max-h-[540px] w-auto object-contain cursor-zoom-in hover:shadow-md transition-shadow bg-white"
+                className="my-3 rounded-xl border border-slate-200 max-h-[540px] max-w-full w-auto object-contain cursor-zoom-in hover:shadow-md transition-shadow bg-white"
               />
             );
+            if (title) {
+              return (
+                <figure className="my-3 flex flex-col items-start">
+                  {imgEl}
+                  <figcaption className="text-xs text-slate-500 italic -mt-1.5">{title}</figcaption>
+                </figure>
+              );
+            }
+            return imgEl;
           },
           video: ({ src, ...rest }) => (
             <video

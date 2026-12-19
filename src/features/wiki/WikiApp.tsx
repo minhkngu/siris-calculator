@@ -254,7 +254,7 @@ export default function WikiApp() {
     setPageLoading(true);
     setPageError(null);
 
-    fetchWikiPageContent(activePage.storagePath, manifest.bucket || 'wiki', false)
+    fetchWikiPageContent(activePage.storagePath, manifest.bucket || 'wiki', false, activePage.contentHash)
       .then(content => {
         if (cancelled) return;
         setPageContent(content);
@@ -404,7 +404,7 @@ export default function WikiApp() {
     if (activePage && manifest) {
       setPageLoading(true);
       try {
-        const fresh = await fetchWikiPageContent(activePage.storagePath, manifest.bucket || 'wiki', true);
+        const fresh = await fetchWikiPageContent(activePage.storagePath, manifest.bucket || 'wiki', true, activePage.contentHash);
         setPageContent(fresh);
       } finally {
         setPageLoading(false);
@@ -856,6 +856,7 @@ export default function WikiApp() {
                 <WikiMarkdown
                   rawMarkdown={pageContent}
                   pageSlug={activePage.slug}
+                  pageTitle={activePage.title}
                   manifest={manifest}
                   getAssetUrl={getAssetUrl}
                   checkedItems={activeCheckMap}

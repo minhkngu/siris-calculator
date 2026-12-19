@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
+import remarkBreaks from 'remark-breaks';
+import remarkGfm from 'remark-gfm';
+import rehypeRaw from 'rehype-raw';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import { computeDetailedDiff } from '../scripts/wiki-sync.mjs';
 import {
   flattenTreeOrder,
@@ -203,4 +210,38 @@ test('preprocessObsidianMarkdown converts nested multi-column and blank callouts
   assert.ok(out.includes('<div data-callout="blank" data-title="">'));
   assert.ok(out.includes('[Khai báo cư trú](wiki://03-van-hanh/03-khai-bao-cu-tru)'));
   assert.ok(out.includes('![img-abc](https://cdn.example.com/assets/img-abc.webp)'));
+});
+
+test('preprocessObsidianMarkdown handles image captions, caption+width, clean wikilink titles, and duplicate H1', () => {
+  const raw = `# Khách ngắn hạn
+
+Dòng 1
+Dòng 2
+
+![[img-abc.png|Kệ đồ]]
+![[img-abc.png|Dấu nhập cảnh|299]]
+Xem [[03 - Khai báo cư trú]].
+`;
+  const out = preprocessObsidianMarkdown(raw, SAMPLE_MANIFEST, p => `https://cdn.example.com/${p}`, 'Khách ngắn hạn');
+  assert.ok(!out.startsWith('# Khách ngắn hạn'));
+  assert.ok(out.includes('![Kệ đồ](https://cdn.example.com/assets/img-abc.webp "Kệ đồ")'));
+  assert.ok(out.includes('![Dấu nhập cảnh](https://cdn.example.com/assets/img-abc.webp#w=299 "Dấu nhập cảnh")'));
+  assert.ok(out.includes('[Khai báo cư trú](wiki://03-van-hanh/03-khai-bao-cu-tru)'));
+
+  const schema = {
+    ...defaultSchema,
+    tagNames: [...(defaultSchema.tagNames || []), 'div'],
+    attributes: { ...defaultSchema.attributes, div: [...(defaultSchema.attributes?.div || []), 'data*'] },
+    protocols: { ...defaultSchema.protocols, href: ['http', 'https', 'mailto', 'wiki'] },
+  };
+  const html = renderToStaticMarkup(
+    React.createElement(ReactMarkdown, {
+      remarkPlugins: [remarkGfm, remarkBreaks],
+      rehypePlugins: [rehypeRaw, [rehypeSanitize, schema]],
+      urlTransform: url => (url.startsWith('wiki://') ? url : defaultUrlTransform(url)),
+      children: out,
+    }),
+  );
+  assert.ok(html.includes('href="wiki://03-van-hanh/03-khai-bao-cu-tru"'));
+  assert.match(html, /Dòng 1<br\s*\/>\s*Dòng 2/);
 });

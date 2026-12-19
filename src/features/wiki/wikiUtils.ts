@@ -113,11 +113,20 @@ export function preprocessObsidianMarkdown(
   rawMd: string,
   manifest: WikiManifest,
   getAssetUrl: (storagePath: string) => string,
+  pageTitle?: string,
 ): string {
   let md = stripFrontmatter(rawMd);
 
-  // 1. Obsidian embeds: ![[file]] or ![[file|width]]
-  md = md.replace(/!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_m, rawFile, rawOpt) => {
+  // 0. Strip duplicate leading H1 if it matches the page title already rendered in <header>
+  if (pageTitle) {
+    const h1Match = md.match(/^\s*#\s+(.+?)\s*\n+/);
+    if (h1Match && normalizeVietnamese(h1Match[1]) === normalizeVietnamese(pageTitle)) {
+      md = md.slice(h1Match[0].length);
+    }
+  }
+
+  // 1. Obsidian embeds: ![[file]], ![[file|width]], ![[file|caption]], ![[file|caption|width]]
+  md = md.replace(/!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_m, rawFile, rawRest) => {
     const fileRef = rawFile.trim();
     const asset = resolveAsset(fileRef, manifest);
     if (!asset) {
@@ -127,14 +136,31 @@ export function preprocessObsidianMarkdown(
     if (isVideoFile(asset.originalName, asset.mimeType)) {
       return `\n<video controls preload="metadata" src="${url}"></video>\n`;
     }
-    const alt = asset.originalName.replace(/\.[^.]+$/, '');
-    const opt = rawOpt?.trim();
-    const widthSuffix = opt && /^\d+$/.test(opt) ? `#w=${opt}` : '';
-    return `![${alt}](${url}${widthSuffix})`;
+
+    let width = '';
+    let caption = '';
+    if (rawRest) {
+      const parts = rawRest.split('|').map((s: string) => s.trim()).filter(Boolean);
+      if (parts.length > 0) {
+        const last = parts[parts.length - 1];
+        const sizeMatch = last.match(/^(\d+)(?:x\d+)?$/);
+        if (sizeMatch) {
+          width = sizeMatch[1];
+          caption = parts.slice(0, -1).join(' | ');
+        } else {
+          caption = parts.join(' | ');
+        }
+      }
+    }
+
+    const alt = caption || asset.originalName.replace(/\.[^.]+$/, '');
+    const widthSuffix = width ? `#w=${width}` : '';
+    const titleSuffix = caption ? ` "${caption.replace(/"/g, '&quot;')}"` : '';
+    return `![${alt}](${url}${widthSuffix}${titleSuffix})`;
   });
 
   // 2. Standard markdown relative images: ![alt](path)
-  md = md.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (full, alt, rawPath) => {
+  md = md.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (full, alt, rawPath, title) => {
     if (/^https?:\/\//i.test(rawPath) || rawPath.startsWith('data:')) return full;
     const asset = resolveAsset(decodeURIComponent(rawPath), manifest);
     if (!asset) return full;
@@ -142,7 +168,7 @@ export function preprocessObsidianMarkdown(
     if (isVideoFile(asset.originalName, asset.mimeType)) {
       return `\n<video controls preload="metadata" src="${url}"></video>\n`;
     }
-    return `![${alt}](${url})`;
+    return `![${alt}](${url}${title ? ` "${title}"` : ''})`;
   });
 
   // 3. Obsidian wikilinks: [[Target]], [[Target|Label]], [[Target#Heading]], [[Target#Heading|Label]]
@@ -150,7 +176,7 @@ export function preprocessObsidianMarkdown(
     const [targetAndHeading, rawLabel] = inner.split('|');
     const [rawTarget, rawHeading] = targetAndHeading.split('#');
     const page = rawTarget.trim() ? resolveWikilink(rawTarget, manifest) : null;
-    const label = (rawLabel ?? rawHeading ?? rawTarget).trim();
+    const label = (rawLabel ?? rawHeading ?? (page ? page.title : rawTarget)).trim();
 
     if (!page) {
       return `[${label}](wiki://missing/${encodeURIComponent(rawTarget.trim())})`;

@@ -87,20 +87,22 @@ export async function fetchWikiPageContent(
   storagePath: string,
   bucket = 'wiki',
   forceRefresh = false,
+  versionHash?: string,
 ): Promise<string> {
-  const cached = memoryPageCache.get(storagePath);
+  const memKey = `${storagePath}:${versionHash || ''}`;
+  const cached = memoryPageCache.get(memKey);
   if (!forceRefresh && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return cached.content;
   }
 
-  const cacheKey = `${PAGE_CACHE_PREFIX}${storagePath}`;
+  const cacheKey = `${PAGE_CACHE_PREFIX}${memKey}`;
   if (!forceRefresh) {
     try {
       const raw = sessionStorage.getItem(cacheKey);
       if (raw) {
         const parsed = JSON.parse(raw) as { timestamp: number; content: string };
         if (typeof parsed?.content === 'string' && Date.now() - parsed.timestamp < CACHE_TTL_MS) {
-          memoryPageCache.set(storagePath, { timestamp: parsed.timestamp, content: parsed.content });
+          memoryPageCache.set(memKey, { timestamp: parsed.timestamp, content: parsed.content });
           return parsed.content;
         }
       }
@@ -109,7 +111,12 @@ export async function fetchWikiPageContent(
     }
   }
 
-  const url = `${getWikiAssetUrl(storagePath, bucket)}${forceRefresh ? `?t=${Date.now()}` : ''}`;
+  const query = forceRefresh
+    ? `?t=${Date.now()}`
+    : versionHash
+      ? `?v=${encodeURIComponent(versionHash)}`
+      : '';
+  const url = `${getWikiAssetUrl(storagePath, bucket)}${query}`;
   const res = await fetch(url, { cache: forceRefresh ? 'no-store' : 'default' });
   if (!res.ok) {
     throw new Error(`Không tải được bài viết (${storagePath}, HTTP ${res.status}).`);
@@ -117,7 +124,7 @@ export async function fetchWikiPageContent(
 
   const content = await res.text();
   const now = Date.now();
-  memoryPageCache.set(storagePath, { timestamp: now, content });
+  memoryPageCache.set(memKey, { timestamp: now, content });
   try {
     sessionStorage.setItem(cacheKey, JSON.stringify({ timestamp: now, content }));
   } catch {
