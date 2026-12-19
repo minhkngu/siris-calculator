@@ -14,12 +14,14 @@ import { createSessionWriter, readSessionScroll, readSessionState, writeSessionS
 
 const loadFlyer = () => import('./features/flyer/App');
 const FlyerStudio = lazy(loadFlyer);
+const loadWiki = () => import('./features/wiki/WikiApp');
+const WikiStudio = lazy(loadWiki);
 
 const currencyFormatter = new Intl.NumberFormat('vi-VN');
 const formatCurrency = (amount: number) => `${currencyFormatter.format(amount)} VND`;
 interface PersistedSession {
   version: 1;
-  activeTab: 'room' | 'items' | 'flyer';
+  activeTab: 'room' | 'items' | 'flyer' | 'wiki';
   roomMode: 'single' | 'multi';
   selectedBranchId: string;
   selectedRoomId: string;
@@ -98,9 +100,21 @@ export default function App() {
   const restoreScrollY = useRef<number | null>(readSessionScroll() ?? savedSession?.scrollY ?? 0);
   const [roomReady, setRoomReady] = useState(false);
   const [itemsReady, setItemsReady] = useState(false);
-  const requests = useRef<Partial<Record<'room' | 'items' | 'flyer', Promise<void>>>>({});
-  const [activeTab, setActiveTab] = useState<'room' | 'items' | 'flyer'>(() => savedSession?.activeTab === 'flyer' ? 'flyer' : savedSession?.activeTab === 'items' ? 'items' : 'room');
+  const requests = useRef<Partial<Record<'room' | 'items' | 'flyer' | 'wiki', Promise<void>>>>({});
+  const [activeTab, setActiveTab] = useState<'room' | 'items' | 'flyer' | 'wiki'>(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'wiki') {
+      return 'wiki';
+    }
+    if (savedSession?.activeTab === 'wiki') return 'wiki';
+    if (savedSession?.activeTab === 'flyer') return 'flyer';
+    if (savedSession?.activeTab === 'items') return 'items';
+    return 'room';
+  });
   const [flyerVisited, setFlyerVisited] = useState(savedSession?.activeTab === 'flyer');
+  const [wikiVisited, setWikiVisited] = useState(() => (
+    (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'wiki') ||
+    savedSession?.activeTab === 'wiki'
+  ));
   const [roomMode, setRoomMode] = useState<'single' | 'multi'>(() => savedSession?.roomMode === 'multi' ? 'multi' : 'single');
 
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -355,7 +369,7 @@ export default function App() {
   }, [savedSession]);
 
   useEffect(() => {
-    if (activeTab !== 'flyer' && (activeTab === 'room' ? !roomReady && !roomError : !itemsReady && !itemsError)) void fetchData(activeTab);
+    if ((activeTab === 'room' || activeTab === 'items') && (activeTab === 'room' ? !roomReady && !roomError : !itemsReady && !itemsError)) void fetchData(activeTab);
   }, [activeTab, roomReady, itemsReady, roomError, itemsError, fetchData]);
 
   useEffect(() => {
@@ -530,6 +544,8 @@ export default function App() {
   const handleShowItemsTab = useCallback(() => setActiveTab('items'), []);
   const handleShowFlyerTab = useCallback(() => { setFlyerVisited(true); setActiveTab('flyer'); }, []);
   const preloadFlyer = useCallback(() => { void loadFlyer().catch(() => {}); }, []);
+  const handleShowWikiTab = useCallback(() => { setWikiVisited(true); setActiveTab('wiki'); }, []);
+  const preloadWiki = useCallback(() => { void loadWiki().catch(() => {}); }, []);
   const handleShowSingleRoomMode = useCallback(() => setRoomMode('single'), []);
   const handleShowMultiRoomMode = useCallback(() => setRoomMode('multi'), []);
   const handleRetryFetch = useCallback(() => { void fetchData(activeTab === 'room' ? 'room' : 'items', true); }, [fetchData, activeTab]);
@@ -578,7 +594,8 @@ export default function App() {
               >
                 Bồi thường vật dụng
               </button>
-              <button type="button" onPointerEnter={preloadFlyer} onFocus={preloadFlyer} onClick={handleShowFlyerTab} className={`flex-1 whitespace-nowrap px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-semibold ${activeTab === 'flyer' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>Tạo ảnh</button>
+              <button type="button" onPointerEnter={preloadFlyer} onFocus={preloadFlyer} onClick={handleShowFlyerTab} className={`flex-1 whitespace-nowrap px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${activeTab === 'flyer' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>Tạo ảnh</button>
+              <button type="button" onPointerEnter={preloadWiki} onFocus={preloadWiki} onClick={handleShowWikiTab} className={`flex-1 whitespace-nowrap px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${activeTab === 'wiki' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>Wiki vận hành</button>
             </div>
           </div>
         </div>
@@ -631,7 +648,8 @@ export default function App() {
         )}
 
         {flyerVisited && <div key="flyer-studio" hidden={activeTab !== 'flyer'}><FeatureBoundary><FlyerStudio /></FeatureBoundary></div>}
-        {activeTab !== 'flyer' && (fetchError ? (
+        {wikiVisited && <div key="wiki-studio" hidden={activeTab !== 'wiki'}><FeatureBoundary><WikiStudio /></FeatureBoundary></div>}
+        {activeTab !== 'flyer' && activeTab !== 'wiki' && (fetchError ? (
           <FetchErrorView message={fetchError} onRetry={handleRetryFetch} />
         ) : loading ? (
           <FeatureLoading />
