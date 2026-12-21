@@ -10,7 +10,9 @@
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "wiki:sync": "node scripts/wiki-sync.mjs"
+    "wiki:sync": "node scripts/wiki-sync.mjs",
+    "quiz:sync": "node scripts/quiz-sync.mjs",
+    "cskh:sync": "node scripts/cskh-sync.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.98.0",

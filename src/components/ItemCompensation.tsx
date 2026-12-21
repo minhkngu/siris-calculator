@@ -1,8 +1,9 @@
 import { memo, useMemo, useState } from 'react';
-import { Package, Check, Minus, Plus, Search } from 'lucide-react';
+import { Package, Check, Minus, Plus, Search, ImageDown } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { Item } from './types';
 import { groupItemsByKind } from './groupItemsByKind';
+import { ItemCompensationExportModal } from './ItemCompensationExportModal';
 
 interface ItemCompensationProps {
   items: Item[];
@@ -18,6 +19,7 @@ function ItemCompensationBase({
   formatCurrency,
 }: ItemCompensationProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [isExportOpen, setIsExportOpen] = useState(false);
 
   const totalCompensation = useMemo(() => {
     let total = 0;
@@ -56,8 +58,19 @@ function ItemCompensationBase({
             {formatCurrency(totalCompensation)}
           </div>
         </div>
-        <div className="bg-slate-100 text-slate-700 px-3 py-1.5 rounded-md text-xs font-semibold tabular-nums">
-          {selectedCount} vật dụng đã chọn
+        <div className="flex items-center gap-2">
+          <div className="bg-slate-100 text-slate-700 px-3 py-1.5 rounded-md text-xs font-semibold tabular-nums">
+            {selectedCount} vật dụng đã chọn
+          </div>
+          <button
+            type="button"
+            disabled={items.length === 0}
+            onClick={() => setIsExportOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <ImageDown size={14} />
+            <span>Xuất ảnh</span>
+          </button>
         </div>
       </div>
 
@@ -198,6 +211,15 @@ function ItemCompensationBase({
           ))}
         </div>
       )}
+
+      <ItemCompensationExportModal
+        isOpen={isExportOpen}
+        onClose={() => setIsExportOpen(false)}
+        items={items}
+        selectedQuantities={selectedQuantities}
+        totalCompensation={totalCompensation}
+        formatCurrency={formatCurrency}
+      />
     </section>
   );
 }

@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { syncQuizBank } from './quiz-sync.mjs';
+import { syncCskhKb } from './cskh-sync.mjs';
 
 const IGNORED_DIRS = new Set(['.obsidian', '.trash', '.git', 'attachments', 'assets', 'node_modules']);
 const RASTER_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.tiff', '.tif']);
@@ -949,6 +951,9 @@ async function main() {
 
   console.log('Uploading manifest.json...');
   await uploadItem('manifest.json', Buffer.from(JSON.stringify(manifest), 'utf8'), 'application/json; charset=utf-8', '60');
+
+  await syncQuizBank({ dryRun, quietIfMissing: true, wikiPages: manifestPages });
+  await syncCskhKb({ dryRun, quietIfMissing: true });
 
   if (prune) {
     const keepPaths = new Set([

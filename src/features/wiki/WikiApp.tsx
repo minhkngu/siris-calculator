@@ -151,12 +151,17 @@ function TreeBranch({
   );
 }
 
-export default function WikiApp() {
+export default function WikiApp({
+  requestedDoc,
+}: {
+  requestedDoc?: { slug: string; seq: number } | null;
+}) {
   const [manifest, setManifest] = useState<WikiManifest | null>(null);
   const [manifestLoading, setManifestLoading] = useState(true);
   const [manifestError, setManifestError] = useState<string | null>(null);
 
   const [activeSlug, setActiveSlug] = useState<string>(() => {
+    if (requestedDoc?.slug) return requestedDoc.slug;
     const params = new URLSearchParams(window.location.search);
     return params.get('doc') || '';
   });
@@ -164,6 +169,13 @@ export default function WikiApp() {
     const h = window.location.hash.replace(/^#/, '');
     return h || null;
   });
+
+  useEffect(() => {
+    if (requestedDoc?.slug) {
+      setPendingHeadingId(null);
+      setActiveSlug(requestedDoc.slug);
+    }
+  }, [requestedDoc]);
 
   const [pageContent, setPageContent] = useState<string>('');
   const [pageLoading, setPageLoading] = useState(false);
