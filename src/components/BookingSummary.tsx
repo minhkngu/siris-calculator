@@ -7,6 +7,9 @@ import { getPaymentBalance } from '../lib/paymentBalance';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { cn } from '../lib/utils';
 
+const PAYMENT_HOLD_NOTE =
+  'Phòng chỉ được giữ khi đã thanh toán đủ 100%. Quý khách vui lòng thanh toán sớm hoặc trước 12:00 ngày trả phòng để tránh các bất tiện không mong muốn.';
+
 interface BookingSummaryProps {
   calculation: CalculationResult | null;
   comparisonCalculation: CalculationResult | null;
@@ -82,6 +85,8 @@ function BookingSummaryBase({
       ? [`Đã thanh toán: ${formatCurrency(paidAmount)}`, `Phải thanh toán thêm: ${formatCurrency(balance.remaining)}`]
       : []),
     ...(balance.excess > 0 ? [`Thanh toán dư: ${formatCurrency(balance.excess)}`] : []),
+    '',
+    PAYMENT_HOLD_NOTE,
   ].join('\n');
 
   const handleCopy = async () => {
@@ -128,7 +133,7 @@ function BookingSummaryBase({
         ref={quoteRef}
         readOnly
         value={quote}
-        rows={Math.min(Math.max(quote.split('\n').length, 3), 9)}
+        rows={Math.min(Math.max(quote.split('\n').length + 1, 4), 10)}
         className="w-full min-w-0 resize-y rounded-lg border border-slate-200 bg-white sm:bg-slate-50/70 p-2.5 text-xs leading-relaxed text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-700"
       />
       {copyError && <p role="alert" className="text-xs text-rose-600 font-medium">{copyError}</p>}

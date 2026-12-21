@@ -8,6 +8,9 @@ import { format, parseISO } from 'date-fns';
 import { getEarlyLateDetails } from '../lib/earlyLateDetails';
 import { copyTextToClipboard } from '../lib/clipboard';
 
+const PAYMENT_HOLD_NOTE =
+  'Phòng chỉ được giữ khi đã thanh toán đủ 100%. Quý khách vui lòng thanh toán sớm hoặc trước 12:00 ngày trả phòng để tránh các bất tiện không mong muốn.';
+
 interface MultiRoomSummaryProps {
   promotions: StayDiscount[];
   onToggleManualPromotion: (id: string) => void;
@@ -72,6 +75,8 @@ function MultiRoomSummaryBase({
           ...promotionDetails.map((line) => `${line.label}: − ${formatCurrency(line.amount)}`),
           ...summary.manualDiscounts.map((entry) => `${entry.promotion.name}: − ${formatCurrency(entry.amount)}`),
           `Tổng giá tất cả phòng: ${formatCurrency(summary.finalTotal)}`,
+          '',
+          PAYMENT_HOLD_NOTE,
         ].join('\n')
       : '';
 
@@ -115,7 +120,7 @@ function MultiRoomSummaryBase({
     if (includeVAT) {
       text += `• Thuế VAT (${vatRate}%): +${formatCurrency(summary.vatValue)}\n`;
     }
-    text += `TỔNG THANH TOÁN: ${formatCurrency(summary.finalTotal)}`;
+    text += `TỔNG THANH TOÁN: ${formatCurrency(summary.finalTotal)}\n\n${PAYMENT_HOLD_NOTE}`;
 
     if (await copyTextToClipboard(text)) {
       setCopied(true);

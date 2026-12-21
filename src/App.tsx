@@ -4,7 +4,7 @@ import { format, addDays, parseISO, isValid } from 'date-fns';
 import { FetchErrorView } from './components/FetchErrorView';
 import { useCalculateForRoom, useComparisons, useMultiRoomCalculator } from './components/useHotelCalculator';
 import { Branch, RoomType, DateAdjustment, GlobalAdjustment, StayDiscount, EarlyCheckinLateCheckoutType, Item, SelectedRoomItem } from './components/types';
-import { Hotel, Layers } from 'lucide-react';
+import { BookOpen, Calculator, ClipboardCheck, Hotel, Image as ImageIcon, Layers, MessageSquareText, PackageCheck } from 'lucide-react';
 import { FeatureBoundary, FeatureLoading } from './components/FeatureBoundary';
 import { loadHotelData } from './lib/hotelData';
 import { RoomView } from './features/room/RoomView';
@@ -16,12 +16,16 @@ const loadFlyer = () => import('./features/flyer/App');
 const FlyerStudio = lazy(loadFlyer);
 const loadWiki = () => import('./features/wiki/WikiApp');
 const WikiStudio = lazy(loadWiki);
+const loadQuiz = () => import('./features/quiz/QuizApp');
+const QuizStudio = lazy(loadQuiz);
+const loadCskh = () => import('./features/cskh/CskhApp');
+const CskhStudio = lazy(loadCskh);
 
 const currencyFormatter = new Intl.NumberFormat('vi-VN');
 const formatCurrency = (amount: number) => `${currencyFormatter.format(amount)} VND`;
 interface PersistedSession {
   version: 1;
-  activeTab: 'room' | 'items' | 'flyer' | 'wiki';
+  activeTab: 'room' | 'items' | 'flyer' | 'wiki' | 'quiz' | 'cskh';
   roomMode: 'single' | 'multi';
   selectedBranchId: string;
   selectedRoomId: string;
@@ -100,11 +104,13 @@ export default function App() {
   const restoreScrollY = useRef<number | null>(readSessionScroll() ?? savedSession?.scrollY ?? 0);
   const [roomReady, setRoomReady] = useState(false);
   const [itemsReady, setItemsReady] = useState(false);
-  const requests = useRef<Partial<Record<'room' | 'items' | 'flyer' | 'wiki', Promise<void>>>>({});
-  const [activeTab, setActiveTab] = useState<'room' | 'items' | 'flyer' | 'wiki'>(() => {
+  const requests = useRef<Partial<Record<'room' | 'items' | 'flyer' | 'wiki' | 'quiz' | 'cskh', Promise<void>>>>({});
+  const [activeTab, setActiveTab] = useState<'room' | 'items' | 'flyer' | 'wiki' | 'quiz' | 'cskh'>(() => {
     if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'wiki') {
       return 'wiki';
     }
+    if (savedSession?.activeTab === 'cskh') return 'cskh';
+    if (savedSession?.activeTab === 'quiz') return 'quiz';
     if (savedSession?.activeTab === 'wiki') return 'wiki';
     if (savedSession?.activeTab === 'flyer') return 'flyer';
     if (savedSession?.activeTab === 'items') return 'items';
@@ -115,6 +121,9 @@ export default function App() {
     (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'wiki') ||
     savedSession?.activeTab === 'wiki'
   ));
+  const [quizVisited, setQuizVisited] = useState(savedSession?.activeTab === 'quiz');
+  const [cskhVisited, setCskhVisited] = useState(savedSession?.activeTab === 'cskh');
+  const [requestedWikiDoc, setRequestedWikiDoc] = useState<{ slug: string; seq: number } | null>(null);
   const [roomMode, setRoomMode] = useState<'single' | 'multi'>(() => savedSession?.roomMode === 'multi' ? 'multi' : 'single');
 
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -546,6 +555,15 @@ export default function App() {
   const preloadFlyer = useCallback(() => { void loadFlyer().catch(() => {}); }, []);
   const handleShowWikiTab = useCallback(() => { setWikiVisited(true); setActiveTab('wiki'); }, []);
   const preloadWiki = useCallback(() => { void loadWiki().catch(() => {}); }, []);
+  const handleShowQuizTab = useCallback(() => { setQuizVisited(true); setActiveTab('quiz'); }, []);
+  const preloadQuiz = useCallback(() => { void loadQuiz().catch(() => {}); }, []);
+  const handleShowCskhTab = useCallback(() => { setCskhVisited(true); setActiveTab('cskh'); }, []);
+  const preloadCskh = useCallback(() => { void loadCskh().catch(() => {}); }, []);
+  const handleOpenWikiDoc = useCallback((slug: string) => {
+    setRequestedWikiDoc(prev => ({ slug, seq: (prev?.seq ?? 0) + 1 }));
+    setWikiVisited(true);
+    setActiveTab('wiki');
+  }, []);
   const handleShowSingleRoomMode = useCallback(() => setRoomMode('single'), []);
   const handleShowMultiRoomMode = useCallback(() => setRoomMode('multi'), []);
   const handleRetryFetch = useCallback(() => { void fetchData(activeTab === 'room' ? 'room' : 'items', true); }, [fetchData, activeTab]);
@@ -554,50 +572,47 @@ export default function App() {
     <div className="min-h-dvh pb-16 bg-slate-50 text-slate-900">
       {/* Top Application Header */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
-        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 py-2 sm:py-0 sm:h-16 flex flex-col items-stretch sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 pt-2.5 lg:pt-0 lg:h-14 flex flex-col items-stretch lg:flex-row lg:items-center justify-between gap-1 lg:gap-6">
           {/* Brand & Wordmark */}
-          <div className="flex items-center gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-sm sm:text-base tracking-tight text-brand-800 whitespace-nowrap">
-                  SIRIS RESIDENCES
-                </span>
-                <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/60 uppercase">
-                  Nội bộ
-                </span>
-              </div>
-            </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="font-bold text-sm sm:text-base tracking-tight text-brand-800 whitespace-nowrap">
+              SIRIS RESIDENCES
+            </span>
+            <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/60 uppercase whitespace-nowrap shrink-0">
+              Nội bộ
+            </span>
           </div>
 
           {/* Tab Switcher */}
-          <div className="flex items-center gap-2">
-            <div className="flex gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={handleShowRoomTab}
-                className={`flex-1 whitespace-nowrap px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                  activeTab === 'room'
-                    ? 'bg-brand-700 text-white'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Tính tiền phòng
-              </button>
-              <button
-                type="button"
-                onClick={handleShowItemsTab}
-                className={`flex-1 whitespace-nowrap px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                  activeTab === 'items'
-                    ? 'bg-brand-700 text-white'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Bồi thường vật dụng
-              </button>
-              <button type="button" onPointerEnter={preloadFlyer} onFocus={preloadFlyer} onClick={handleShowFlyerTab} className={`flex-1 whitespace-nowrap px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${activeTab === 'flyer' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>Tạo ảnh</button>
-              <button type="button" onPointerEnter={preloadWiki} onFocus={preloadWiki} onClick={handleShowWikiTab} className={`flex-1 whitespace-nowrap px-3 sm:px-4 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${activeTab === 'wiki' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>Wiki vận hành</button>
-            </div>
-          </div>
+          <nav aria-label="Điều hướng chính" className="flex items-center gap-1 overflow-x-auto custom-scrollbar -mb-px min-w-0">
+            {[
+              { id: 'room', label: 'Tính tiền phòng', Icon: Calculator, onClick: handleShowRoomTab },
+              { id: 'items', label: 'Bồi thường vật dụng', Icon: PackageCheck, onClick: handleShowItemsTab },
+              { id: 'flyer', label: 'Tạo ảnh', Icon: ImageIcon, onClick: handleShowFlyerTab, preload: preloadFlyer },
+              { id: 'wiki', label: 'Wiki vận hành', Icon: BookOpen, onClick: handleShowWikiTab, preload: preloadWiki },
+              { id: 'cskh', label: 'Tra cứu CSKH', Icon: MessageSquareText, onClick: handleShowCskhTab, preload: preloadCskh },
+              { id: 'quiz', label: 'Kiểm tra', Icon: ClipboardCheck, onClick: handleShowQuizTab, preload: preloadQuiz },
+            ].map(({ id, label, Icon, onClick, preload }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onPointerEnter={preload}
+                  onFocus={preload}
+                  onClick={onClick}
+                  className={`relative inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap px-3 py-2.5 lg:py-4 text-xs sm:text-[13px] transition-colors cursor-pointer ${
+                    active
+                      ? 'text-brand-800 font-semibold after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-brand-700'
+                      : 'text-slate-500 font-medium hover:text-slate-900'
+                  }`}
+                >
+                  <Icon size={15} className={active ? 'text-brand-700' : 'text-slate-400'} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
         </div>
       </header>
 
@@ -648,8 +663,10 @@ export default function App() {
         )}
 
         {flyerVisited && <div key="flyer-studio" hidden={activeTab !== 'flyer'}><FeatureBoundary><FlyerStudio /></FeatureBoundary></div>}
-        {wikiVisited && <div key="wiki-studio" hidden={activeTab !== 'wiki'}><FeatureBoundary><WikiStudio /></FeatureBoundary></div>}
-        {activeTab !== 'flyer' && activeTab !== 'wiki' && (fetchError ? (
+        {wikiVisited && <div key="wiki-studio" hidden={activeTab !== 'wiki'}><FeatureBoundary><WikiStudio requestedDoc={requestedWikiDoc} /></FeatureBoundary></div>}
+        {quizVisited && <div key="quiz-studio" hidden={activeTab !== 'quiz'}><FeatureBoundary><QuizStudio onOpenWikiDoc={handleOpenWikiDoc} /></FeatureBoundary></div>}
+        {cskhVisited && <div key="cskh-studio" hidden={activeTab !== 'cskh'}><FeatureBoundary><CskhStudio /></FeatureBoundary></div>}
+        {activeTab !== 'flyer' && activeTab !== 'wiki' && activeTab !== 'quiz' && activeTab !== 'cskh' && (fetchError ? (
           <FetchErrorView message={fetchError} onRetry={handleRetryFetch} />
         ) : loading ? (
           <FeatureLoading />
